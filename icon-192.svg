@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+  <rect width="192" height="192" rx="32" fill="#080C0A"/>
+  <circle cx="96" cy="96" r="52" fill="none" stroke="#3DDC6E" stroke-width="3" opacity="0.4"/>
+  <circle cx="96" cy="96" r="36" fill="none" stroke="#3DDC6E" stroke-width="2" opacity="0.6"/>
+  <circle cx="96" cy="96" r="8" fill="#3DDC6E"/>
+  <!-- tracking dot top-right -->
+  <circle cx="132" cy="60" r="5" fill="#FF4D4D"/>
+  <line x1="132" y1="60" x2="96" y2="96" stroke="#FF4D4D" stroke-width="1.5" opacity="0.5"/>
+  <!-- tracking dot bottom-left -->
+  <circle cx="62" cy="128" r="5" fill="#4DA6FF"/>
+  <line x1="62" y1="128" x2="96" y2="96" stroke="#4DA6FF" stroke-width="1.5" opacity="0.5"/>
+  <!-- wordmark -->
+  <text x="96" y="168" text-anchor="middle" font-family="monospace" font-size="14" font-weight="700" fill="#3DDC6E" letter-spacing="4">MT</text>
+</svg>

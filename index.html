@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#080C0A">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MotionTag">
+<title>MotionTag</title>
+<link rel="manifest" href="manifest.json">
+<style>
+/* ── Reset ────────────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; touch-action: none; }
+
+/* ── Design tokens ────────────────────────────────────────────────────── */
+:root {
+  --bg:         #080C0A;
+  --surface:    #0F1510;
+  --surface2:   #161E18;
+  --green:      #3DDC6E;
+  --green-a20:  rgba(61,220,110,0.20);
+  --green-a40:  rgba(61,220,110,0.40);
+  --green-a10:  rgba(61,220,110,0.10);
+  --red:        #FF4D4D;
+  --red-a15:    rgba(255,77,77,0.15);
+  --blue:       #4DA6FF;
+  --amber:      #FFB340;
+  --text:       #E8F5EC;
+  --text-dim:   rgba(232,245,236,0.55);
+  --text-muted: rgba(232,245,236,0.30);
+  --border:     rgba(61,220,110,0.18);
+  --border2:    rgba(61,220,110,0.35);
+  --mono: 'Courier New', 'SF Mono', monospace;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* ── Layout shell ────────────────────────────────────────────────────── */
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+/* ── Header ──────────────────────────────────────────────────────────── */
+#header {
+  flex-shrink: 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 10;
+}
+.wordmark { font-size: 14px; font-weight: 700; letter-spacing: .1em; color: var(--green); }
+.wordmark span { color: var(--text-dim); font-weight: 400; }
+#pill {
+  display: flex; align-items: center; gap: 7px;
+  font-size: 10px; letter-spacing: .07em; color: var(--text-dim);
+}
+#status-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--text-muted);
+  transition: background .3s, box-shadow .3s;
+}
+#status-dot.live     { background: var(--green); box-shadow: 0 0 8px var(--green); }
+#status-dot.tracking { background: var(--red);   animation: blink 1s ease-in-out infinite; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+/* ── Camera area ─────────────────────────────────────────────────────── */
+#cam-wrap {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  background: #000;
+}
+#video {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  object-fit: cover;
+  display: block;
+}
+#canvas {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  pointer-events: none;
+}
+
+/* Corner brackets */
+.brk {
+  position: absolute; width: 22px; height: 22px;
+  border-color: var(--green-a40); border-style: solid;
+  pointer-events: none; z-index: 2;
+}
+.brk.tl { top:14px; left:14px;   border-width: 1.5px 0 0 1.5px; }
+.brk.tr { top:14px; right:14px;  border-width: 1.5px 1.5px 0 0; }
+.brk.bl { bottom:14px; left:14px;  border-width: 0 0 1.5px 1.5px; }
+.brk.br { bottom:14px; right:14px; border-width: 0 1.5px 1.5px 0; }
+
+/* Scan line */
+#scan {
+  position: absolute; left: 0; right: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, var(--green-a40) 30%, var(--green-a40) 70%, transparent);
+  animation: scan 4s linear infinite;
+  pointer-events: none; opacity: 0; transition: opacity .4s; z-index: 2;
+}
+#scan.on { opacity: 1; }
+@keyframes scan { from{top:0} to{top:100%} }
+
+/* HUD chips */
+#hud {
+  position: absolute; top: 12px; left: 0; right: 0;
+  display: flex; justify-content: center; gap: 8px;
+  pointer-events: none; z-index: 3;
+}
+.chip {
+  background: rgba(8,12,10,.78);
+  border: .5px solid var(--border2);
+  border-radius: 20px;
+  padding: 3px 11px;
+  font-size: 10px; letter-spacing: .07em;
+  color: var(--green);
+}
+.chip.dim { color: var(--text-dim); border-color: var(--border); }
+
+/* ── Start screen ────────────────────────────────────────────────────── */
+#start {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  gap: 18px;
+  background: rgba(8,12,10,.9);
+  z-index: 20;
+}
+#start .ring {
+  width: 80px; height: 80px; border-radius: 50%;
+  border: 1.5px solid var(--green-a40);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 32px;
+}
+#start p {
+  font-size: 12px; color: var(--text-dim);
+  text-align: center; max-width: 240px; line-height: 1.75;
+  letter-spacing: .02em;
+}
+#start-btn {
+  background: var(--green); color: #040806;
+  border: none; border-radius: 28px;
+  padding: 13px 36px;
+  font-family: var(--mono); font-size: 12px;
+  font-weight: 700; letter-spacing: .1em;
+  cursor: pointer; margin-top: 4px;
+  box-shadow: 0 0 24px var(--green-a20);
+}
+
+/* ── Cal sheet ───────────────────────────────────────────────────────── */
+#cal-sheet {
+  position: absolute; inset: 0;
+  background: rgba(8,12,10,.92);
+  z-index: 25;
+  display: none; flex-direction: column;
+  align-items: center; justify-content: center;
+  padding: 28px 24px;
+  gap: 0;
+}
+#cal-sheet.show { display: flex; }
+#cal-sheet h2 {
+  font-size: 14px; color: var(--green); letter-spacing: .1em;
+  margin-bottom: 10px;
+}
+#cal-sheet .hint {
+  font-size: 11px; color: var(--text-dim); text-align: center;
+  line-height: 1.7; margin-bottom: 22px; max-width: 280px;
+}
+.cal-field { width: 100%; max-width: 320px; margin-bottom: 16px; }
+.cal-field label {
+  display: block; font-size: 9px; color: var(--text-dim);
+  letter-spacing: .07em; margin-bottom: 6px; text-transform: uppercase;
+}
+.cal-field input, .cal-field select {
+  width: 100%;
+  background: var(--surface2);
+  border: 1px solid var(--border2);
+  border-radius: 8px;
+  color: var(--text); font-family: var(--mono); font-size: 16px;
+  padding: 11px 14px; outline: none;
+  -webkit-appearance: none;
+}
+.cal-field input:focus, .cal-field select:focus { border-color: var(--green); }
+.cal-field select option { background: #0f1510; }
+.cal-btns { display: flex; gap: 10px; margin-top: 8px; }
+.cal-btns button {
+  flex: 1; max-width: 140px;
+  border-radius: 8px; padding: 11px 0;
+  font-family: var(--mono); font-size: 11px;
+  font-weight: 600; letter-spacing: .07em;
+  cursor: pointer; border: 1px solid var(--border2);
+  background: var(--surface2); color: var(--text-dim);
+}
+.cal-btns button.primary {
+  background: var(--green); color: #040806;
+  border-color: transparent;
+}
+
+/* ── Bottom panel ────────────────────────────────────────────────────── */
+#bottom {
+  flex-shrink: 0;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  padding: 10px 12px calc(10px + var(--safe-bottom));
+}
+
+/* Metrics strip */
+#metrics {
+  display: grid; grid-template-columns: 1fr 1fr 1fr;
+  gap: 7px; margin-bottom: 10px;
+}
+.metric {
+  background: var(--surface2);
+  border-radius: 10px; padding: 9px 10px;
+}
+.metric.c1 { border: .5px solid var(--border); }
+.metric.c2 { border: .5px solid rgba(255,77,77,.25); }
+.metric.c3 { border: .5px solid rgba(77,166,255,.25); }
+.mlabel { font-size: 8px; color: var(--text-muted); letter-spacing: .07em; margin-bottom: 3px; }
+.mrow   { display: flex; align-items: baseline; gap: 3px; }
+.mval   { font-size: 24px; font-weight: 700; line-height: 1; }
+.munit  { font-size: 10px; color: var(--text-dim); }
+.metric.c1 .mval { color: var(--green); }
+.metric.c2 .mval { color: var(--red); }
+.metric.c3 .mval { color: var(--blue); }
+
+/* Controls strip */
+#controls {
+  display: flex; gap: 6px; align-items: center; flex-wrap: nowrap;
+}
+.ctrl {
+  background: var(--surface2);
+  border: .5px solid var(--border);
+  border-radius: 8px; color: var(--text-dim);
+  font-family: var(--mono); font-size: 10px;
+  letter-spacing: .04em;
+  padding: 8px 11px; cursor: pointer;
+  white-space: nowrap; line-height: 1;
+  transition: border-color .15s, color .15s, opacity .15s;
+  -webkit-tap-highlight-color: transparent;
+}
+.ctrl:active { transform: scale(.96); }
+.ctrl.on { border-color: var(--border2); color: var(--green); }
+.ctrl.red { background: var(--red-a15); border-color: rgba(255,77,77,.35); color: var(--red); }
+#btn-unit { min-width: 42px; text-align: center; }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div id="header">
+  <div class="wordmark">MOTION<span>TAG</span></div>
+  <div id="pill">
+    <div id="status-dot"></div>
+    <span id="status-txt">READY</span>
+  </div>
+</div>
+
+<!-- Camera -->
+<div id="cam-wrap">
+  <video id="video" autoplay playsinline muted></video>
+  <canvas id="canvas"></canvas>
+
+  <div class="brk tl"></div><div class="brk tr"></div>
+  <div class="brk bl"></div><div class="brk br"></div>
+  <div id="scan"></div>
+
+  <div id="hud">
+    <div class="chip dim" id="chip-fps">-- FPS</div>
+    <div class="chip" id="chip-obj">0 OBJECTS</div>
+    <div class="chip dim" id="chip-depth">CAL DEPTH</div>
+  </div>
+
+  <!-- Start overlay -->
+  <div id="start">
+    <div class="ring">📡</div>
+    <p>Point your camera at any moving object.<br>MotionTag tracks motion in real time and estimates speed.</p>
+    <button id="start-btn">START CAMERA</button>
+  </div>
+
+  <!-- Calibration sheet -->
+  <div id="cal-sheet">
+    <h2>CALIBRATION</h2>
+    <p class="hint">Set how far away objects will be. This converts pixel movement into real-world speed.</p>
+    <div class="cal-field">
+      <label>Distance to scene — metres</label>
+      <input type="number" id="cal-dist" value="5" min="0.5" max="200" step="0.5" inputmode="decimal">
+    </div>
+    <div class="cal-field">
+      <label>Camera FOV — degrees horizontal</label>
+      <input type="number" id="cal-fov" value="69" min="20" max="150" step="1" inputmode="decimal">
+    </div>
+    <div class="cal-field">
+      <label>Speed unit</label>
+      <select id="cal-unit">
+        <option value="mph">mph</option>
+        <option value="kph">kph</option>
+        <option value="ms">m/s</option>
+      </select>
+    </div>
+    <div class="cal-btns">
+      <button id="cal-cancel">Cancel</button>
+      <button id="cal-ok" class="primary">Apply</button>
+    </div>
+  </div>
+</div>
+
+<!-- Bottom panel -->
+<div id="bottom">
+  <div id="metrics">
+    <div class="metric c1">
+      <div class="mlabel">CURRENT</div>
+      <div class="mrow"><span class="mval" id="m-cur">--</span><span class="munit" id="m-cur-u">mph</span></div>
+    </div>
+    <div class="metric c2">
+      <div class="mlabel">PEAK</div>
+      <div class="mrow"><span class="mval" id="m-peak">--</span><span class="munit" id="m-peak-u">mph</span></div>
+    </div>
+    <div class="metric c3">
+      <div class="mlabel">DEPTH</div>
+      <div class="mrow"><span class="mval" id="m-depth">5.0</span><span class="munit">m</span></div>
+    </div>
+  </div>
+  <div id="controls">
+    <button class="ctrl on"  id="btn-track">⬤ TRACK</button>
+    <button class="ctrl on"  id="btn-trails">∿ TRAILS</button>
+    <button class="ctrl"     id="btn-unit">mph</button>
+    <button class="ctrl"     id="btn-cal">◈ CAL</button>
+    <button class="ctrl red" id="btn-reset" style="margin-left:auto">↺ RESET</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ═══════════════════════════════════════════════════════════════════════
+   MotionTag — core engine
+   All tracking runs on the main thread (Web Workers can't share canvas
+   easily on mobile Safari/Chrome). We sample at 160×90 for speed.
+   ════════════════════════════════════════════════════════════════════════ */
+
+// ── State ─────────────────────────────────────────────────────────────
+const state = {
+  tracking:   true,
+  showTrails: true,
+  unit:       'mph',
+  dist:       5,          // metres to scene
+  fov:        69,         // horizontal FOV degrees
+  peakMs:     0,
+  objects:    [],
+  nextId:     0,
+  colorIdx:   0,
+};
+
+const COLORS = ['#3DDC6E','#FF4D4D','#4DA6FF','#FFB340','#CC66FF','#FF66AA'];
+const UNITS  = ['mph','kph','ms'];
+
+// ── DOM refs ──────────────────────────────────────────────────────────
+const video    = document.getElementById('video');
+const canvas   = document.getElementById('canvas');
+const ctx      = canvas.getContext('2d', { willReadFrequently: true });
+
+// Off-screen canvas for frame sampling
+const off    = document.createElement('canvas');
+const offCtx = off.getContext('2d', { willReadFrequently: true });
+const SW = 160, SH = 90;   // sample dimensions
+off.width = SW; off.height = SH;
+
+// Previous frame greyscale
+let prevGray = null;
+let prevFrameT = 0;
+
+// FPS tracking
+let frameTick = 0, lastFpsT = 0, fps = 0;
+
+// ── Colour & unit helpers ─────────────────────────────────────────────
+function nextColor() { return COLORS[state.colorIdx++ % COLORS.length]; }
+
+function mpp() {
+  // metres per pixel at calibrated distance, using pinhole model
+  const fovRad = state.fov * Math.PI / 180;
+  return (2 * state.dist * Math.tan(fovRad / 2)) / SW;
+}
+
+function toUnit(ms) {
+  if (state.unit === 'mph') return (ms * 2.23694).toFixed(1);
+  if (state.unit === 'kph') return (ms * 3.6).toFixed(1);
+  return ms.toFixed(2);
+}
+
+// ── Frame processing ──────────────────────────────────────────────────
+function grayFromImageData(d) {
+  const g = new Float32Array(SW * SH);
+  for (let i = 0, j = 0; i < d.length; i += 4, j++)
+    g[j] = 0.299 * d[i] + 0.587 * d[i+1] + 0.114 * d[i+2];
+  return g;
+}
+
+function processFrame(nowT) {
+  if (video.readyState < 2) return;
+
+  // FPS
+  frameTick++;
+  if (nowT - lastFpsT > 700) {
+    fps = Math.round(frameTick / ((nowT - lastFpsT) / 1000));
+    frameTick = 0; lastFpsT = nowT;
+    document.getElementById('chip-fps').textContent = fps + ' FPS';
+  }
+
+  const dt = prevFrameT ? Math.min((nowT - prevFrameT) / 1000, 0.2) : 1/30;
+  prevFrameT = nowT;
+
+  if (!state.tracking) return;
+
+  // Sample video at low res
+  offCtx.drawImage(video, 0, 0, SW, SH);
+  const id   = offCtx.getImageData(0, 0, SW, SH);
+  const gray = grayFromImageData(id.data);
+
+  if (!prevGray) { prevGray = gray; return; }
+
+  // ── Motion field (frame diff per pixel) ───────────────────────────
+  const motion = new Float32Array(SW * SH);
+  for (let i = 0; i < gray.length; i++)
+    motion[i] = Math.abs(gray[i] - prevGray[i]);
+  prevGray = gray;
+
+  // ── Blob extraction (connected components on thresholded motion) ──
+  const THRESH   = 14;
+  const MIN_AREA = 25;
+  const visited  = new Uint8Array(SW * SH);
+  const blobs    = [];
+
+  for (let start = 0; start < motion.length; start++) {
+    if (motion[start] < THRESH || visited[start]) continue;
+    const queue = [start]; visited[start] = 1;
+    let sx = 0, sy = 0, n = 0, maxV = 0;
+    let head = 0;
+    while (head < queue.length) {
+      const px = queue[head++];
+      const x = px % SW, y = (px / SW) | 0;
+      sx += x; sy += y; n++;
+      if (motion[px] > maxV) maxV = motion[px];
+      const nb = [px-1, px+1, px-SW, px+SW];
+      for (const np of nb) {
+        if (np >= 0 && np < motion.length && !visited[np] && motion[np] >= THRESH) {
+          visited[np] = 1; queue.push(np);
+        }
+      }
+    }
+    if (n >= MIN_AREA)
+      blobs.push({ cx: sx / n, cy: sy / n, area: n, strength: maxV });
+  }
+
+  // ── Match blobs → tracked objects ─────────────────────────────────
+  const MATCH_R  = 40;   // sample-space pixels
+  const MAX_MISS = 10;
+  const matched  = new Set();
+  const updated  = [];
+
+  for (const blob of blobs) {
+    let best = null, bestD = MATCH_R;
+    for (const obj of state.objects) {
+      const dx = blob.cx - obj.scx, dy = blob.cy - obj.scy;
+      const d  = Math.sqrt(dx*dx + dy*dy);
+      if (d < bestD) { bestD = d; best = obj; }
+    }
+
+    if (best && !matched.has(best.id)) {
+      matched.add(best.id);
+      const pxDisp = Math.sqrt(
+        (blob.cx - best.scx)**2 + (blob.cy - best.scy)**2);
+      const speedMs = (pxDisp * mpp()) / Math.max(dt, 0.001);
+      best.speedMs  = best.speedMs * 0.65 + speedMs * 0.35;   // EMA smooth
+      best.scx = blob.cx; best.scy = blob.cy;
+      best.age++; best.miss = 0;
+      best.trail.push({ x: blob.cx, y: blob.cy });
+      if (best.trail.length > 40) best.trail.shift();
+      updated.push(best);
+    } else if (!best) {
+      updated.push({
+        id:      state.nextId++,
+        scx:     blob.cx, scy: blob.cy,
+        speedMs: 0, age: 0, miss: 0,
+        color:   nextColor(),
+        trail:   [{ x: blob.cx, y: blob.cy }],
+      });
+    }
+  }
+
+  // Age out lost tracks
+  for (const obj of state.objects) {
+    if (!matched.has(obj.id)) {
+      obj.miss++;
+      if (obj.miss <= MAX_MISS) updated.push(obj);
+    }
+  }
+
+  state.objects = updated.filter(o => o.age >= 1);
+
+  // ── Draw ──────────────────────────────────────────────────────────
+  draw();
+}
+
+// ── Drawing ───────────────────────────────────────────────────────────
+function draw() {
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const scaleX = W / SW, scaleY = H / SH;
+  let maxMs = 0;
+
+  for (const obj of state.objects) {
+    const cx = obj.scx * scaleX;
+    const cy = obj.scy * scaleY;
+    if (obj.speedMs > maxMs) maxMs = obj.speedMs;
+
+    // Trail
+    if (state.showTrails && obj.trail.length > 1) {
+      ctx.beginPath();
+      ctx.moveTo(obj.trail[0].x * scaleX, obj.trail[0].y * scaleY);
+      for (let i = 1; i < obj.trail.length; i++)
+        ctx.lineTo(obj.trail[i].x * scaleX, obj.trail[i].y * scaleY);
+      ctx.strokeStyle = obj.color + '66';
+      ctx.lineWidth = 2;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    }
+
+    // Ring
+    ctx.beginPath();
+    ctx.arc(cx, cy, 13, 0, Math.PI * 2);
+    ctx.strokeStyle = obj.color;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = obj.color + '28';
+    ctx.fill();
+
+    // Labels (only after a few frames of age)
+    if (obj.age > 2) {
+      const spd   = toUnit(obj.speedMs);
+      const label = spd + ' ' + state.unit;
+      const depth = state.dist.toFixed(1) + ' m';
+
+      drawLabel(ctx, label, cx + 18, cy - 6,  obj.color,  11);
+      drawLabel(ctx, depth, cx + 18, cy + 16, '#4DA6FF', 10);
+    }
+  }
+
+  // Metrics
+  const cur  = state.objects.length ? parseFloat(toUnit(maxMs)) : null;
+  const peak = state.peakMs > 0 ? parseFloat(toUnit(state.peakMs)) : null;
+  if (cur !== null && maxMs > 0.15) {
+    document.getElementById('m-cur').textContent = cur.toFixed(1);
+    if (maxMs > state.peakMs) { state.peakMs = maxMs; }
+  } else {
+    document.getElementById('m-cur').textContent = '--';
+  }
+  document.getElementById('m-peak').textContent =
+    state.peakMs > 0 ? parseFloat(toUnit(state.peakMs)).toFixed(1) : '--';
+  document.getElementById('m-depth').textContent = state.dist.toFixed(1);
+
+  const n = state.objects.length;
+  document.getElementById('chip-obj').textContent =
+    n + (n === 1 ? ' OBJECT' : ' OBJECTS');
+
+  // Status
+  const dot = document.getElementById('status-dot');
+  const txt = document.getElementById('status-txt');
+  if (n > 0) {
+    dot.className = 'tracking'; txt.textContent = 'TRACKING';
+  } else {
+    dot.className = 'live'; txt.textContent = 'LIVE';
+  }
+}
+
+function drawLabel(ctx, text, x, y, color, size) {
+  ctx.font = `${size}px 'Courier New', monospace`;
+  const tw  = ctx.measureText(text).width;
+  const pad = 6, h = size + 6;
+  // Background
+  ctx.fillStyle = 'rgba(8,12,10,0.78)';
+  roundRect(ctx, x - pad, y - size, tw + pad * 2, h, 5);
+  ctx.fill();
+  // Border
+  ctx.strokeStyle = color + '88';
+  ctx.lineWidth = 0.75;
+  roundRect(ctx, x - pad, y - size, tw + pad * 2, h, 5);
+  ctx.stroke();
+  // Text
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, y);
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+// ── Resize canvas ─────────────────────────────────────────────────────
+function resizeCanvas() {
+  const wrap  = document.getElementById('cam-wrap');
+  canvas.width  = wrap.clientWidth;
+  canvas.height = wrap.clientHeight;
+}
+window.addEventListener('resize', resizeCanvas);
+
+// ── Camera start ──────────────────────────────────────────────────────
+document.getElementById('start-btn').addEventListener('click', async () => {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: { ideal: 'environment' },
+        width:  { ideal: 1280 },
+        height: { ideal: 720 },
+        frameRate: { ideal: 30 },
+      },
+      audio: false,
+    });
+    video.srcObject = stream;
+    video.onloadedmetadata = () => {
+      video.play();
+      document.getElementById('start').style.display = 'none';
+      document.getElementById('scan').classList.add('on');
+      document.getElementById('status-dot').className = 'live';
+      document.getElementById('status-txt').textContent = 'LIVE';
+      resizeCanvas();
+      loop();
+    };
+  } catch (e) {
+    alert('Camera access denied — please allow camera permission, then reload.');
+  }
+});
+
+// ── RAF loop ──────────────────────────────────────────────────────────
+function loop(t = 0) {
+  requestAnimationFrame(loop);
+  processFrame(t);
+}
+
+// ── Controls ──────────────────────────────────────────────────────────
+document.getElementById('btn-track').addEventListener('click', function () {
+  state.tracking = !state.tracking;
+  this.classList.toggle('on', state.tracking);
+  if (!state.tracking) {
+    state.objects = [];
+    draw();
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+  }
+});
+
+document.getElementById('btn-trails').addEventListener('click', function () {
+  state.showTrails = !state.showTrails;
+  this.classList.toggle('on', state.showTrails);
+});
+
+document.getElementById('btn-unit').addEventListener('click', function () {
+  const i = UNITS.indexOf(state.unit);
+  state.unit = UNITS[(i + 1) % UNITS.length];
+  this.textContent = state.unit;
+  state.peakMs = 0;
+  document.getElementById('m-peak').textContent = '--';
+  ['m-cur-u','m-peak-u'].forEach(id =>
+    document.getElementById(id).textContent = state.unit);
+});
+
+document.getElementById('btn-cal').addEventListener('click', () => {
+  document.getElementById('cal-dist').value = state.dist;
+  document.getElementById('cal-fov').value  = state.fov;
+  document.getElementById('cal-unit').value = state.unit;
+  document.getElementById('cal-sheet').classList.add('show');
+});
+
+document.getElementById('cal-cancel').addEventListener('click', () =>
+  document.getElementById('cal-sheet').classList.remove('show'));
+
+document.getElementById('cal-ok').addEventListener('click', () => {
+  state.dist = parseFloat(document.getElementById('cal-dist').value) || 5;
+  state.fov  = parseFloat(document.getElementById('cal-fov').value)  || 69;
+  state.unit = document.getElementById('cal-unit').value;
+  state.peakMs = 0;
+  document.getElementById('m-peak').textContent = '--';
+  document.getElementById('btn-unit').textContent = state.unit;
+  ['m-cur-u','m-peak-u'].forEach(id =>
+    document.getElementById(id).textContent = state.unit);
+  document.getElementById('m-depth').textContent = state.dist.toFixed(1);
+  document.getElementById('cal-sheet').classList.remove('show');
+  prevGray = null;   // reset flow on calibration change
+});
+
+document.getElementById('btn-reset').addEventListener('click', () => {
+  state.peakMs = 0;
+  state.objects = [];
+  prevGray = null;
+  document.getElementById('m-peak').textContent = '--';
+  document.getElementById('m-cur').textContent = '--';
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+});
+
+// ── Service Worker registration ───────────────────────────────────────
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
